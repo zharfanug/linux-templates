@@ -1,0 +1,6 @@
+.*/
+!.gitignore
+.env
+*.code-workspace
+*.retry
+__pycache__/
