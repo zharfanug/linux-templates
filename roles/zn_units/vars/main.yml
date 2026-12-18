@@ -1,0 +1,14 @@
+# Unit states of the release, per layer (os always, role_<r> with the role).
+# Units of packages that are not installed show as missing.
+zn_units:
+  os:
+    enabled: [ssh.service, nftables.service, fail2ban.service, auditd.service, audit-archive.timer,
+              aide-firstboot.timer, dailyaidecheck.timer, aide-vapp-accept.timer, swap-grow.service,
+              sysstat.service, sysstat-collect.timer, sysstat-summary.timer, sysstat-rotate.timer,
+              vapp-seed.service, vapp-seed-recheck.timer, chrony.service, apt-daily-upgrade.timer,
+              logrotate.timer, apparmor.service]
+    disabled: [ssh.socket, systemd-networkd.service, systemd-networkd.socket,
+               systemd-networkd-wait-online.service]
+    masked: [systemd-journald-audit.socket]
+  role_docker:
+    enabled: [containerd.service, docker.service, docker.socket]

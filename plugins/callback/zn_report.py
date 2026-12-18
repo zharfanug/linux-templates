@@ -1,9 +1,14 @@
 # Report of the check / patch: one line per item of the tasks tagged
 # zn_item, and a summary per host at the end.
-#   check mode: ok | differs | missing | failed
+#   check mode: ok | differs | missing | pending reboot | failed
 #   patch:      ok | changed | created | failed
-# An item is "missing" / "created" when it is a dict with zn_exists: false.
+# An item is "missing" / "created" when it is a dict with zn_exists: false,
+# "pending reboot" with zn_pending: true.
+# ZN_REPORT_JSON=<file>: also write the report there (host -> items).
 from __future__ import annotations
+
+import json
+import os
 
 from ansible.plugins.callback import CallbackBase
 
@@ -39,7 +44,9 @@ class CallbackModule(CallbackBase):
         label = r.get("_ansible_item_label", item)
         if isinstance(label, dict):
             label = label.get("path") or label.get("name") or str(label)
-        if status == "changed" and isinstance(item, dict) and item.get("zn_exists") is False:
+        if status == "changed" and isinstance(item, dict) and item.get("zn_pending"):
+            status = "pending reboot"
+        elif status == "changed" and isinstance(item, dict) and item.get("zn_exists") is False:
             status = "missing" if self.check else "created"
         elif status == "changed":
             status = "differs" if self.check else "changed"
@@ -75,4 +82,9 @@ class CallbackModule(CallbackBase):
             self._display.display(f"{host}: {len(rows)} items: {summary}")
             for s, name, label in rows:
                 if s != "ok":
-                    self._display.display(f"  {s:<8} {name:<34} {label}")
+                    self._display.display(f"  {s:<14} {name:<20} {label}")
+        path = os.environ.get("ZN_REPORT_JSON")
+        if path:
+            with open(path, "w") as f:
+                json.dump({"mode": mode, "hosts": {h: [{"status": s, "task": n, "item": l} for s, n, l in r]
+                                                   for h, r in self.rows.items()}}, f, indent=1)

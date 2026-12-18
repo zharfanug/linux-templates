@@ -1,0 +1,29 @@
+# Downloaded tools present; static MOTD empty (zn-motd shows the login summary).
+- name: Look at the tools
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: false
+  loop: "{{ zn_tools }}"
+  register: zn_tools_stat
+
+- name: "tool"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: >-
+    not item.stat.exists
+    or (item.item.kind == 'executable' and not item.stat.executable)
+    or (item.item.kind == 'link' and not item.stat.islnk)
+  loop: "{{ zn_tools_stat.results | map('combine', {}) | list }}"
+  loop_control:
+    label: "{{ item.item.path }}{{ '' if item.stat.exists else ' (not there)' }}"
+  tags: [zn_item]
+
+- name: "file: /etc/motd empty"
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/motd
+    owner: root
+    group: root
+    mode: "0644"
+  tags: [zn_item]

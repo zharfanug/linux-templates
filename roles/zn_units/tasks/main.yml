@@ -1,0 +1,44 @@
+# Units enabled / disabled / masked as in the release.
+- name: Unit files on the VM
+  ansible.builtin.command: systemctl list-unit-files --no-legend --no-pager --plain
+  register: zn_units_list
+  changed_when: false
+  check_mode: false
+
+- name: Units of this VM's layers
+  ansible.builtin.set_fact:
+    zn_units_items: >-
+      {%- set have = {} -%}
+      {%- for l in zn_units_list.stdout_lines -%}
+      {%- set f = l.split() -%}
+      {%- if f | length >= 2 -%}{%- set _ = have.update({f[0]: f[1]}) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- for layer in zn_layers if layer in zn_units -%}
+      {%- for want, units in zn_units[layer].items() -%}
+      {%- for u in units -%}
+      {%- set _ = out.append({'name': u, 'want': want, 'state': have.get(u, 'not-found'), 'zn_exists': u in have}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: "unit"
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    enabled: "{{ item.want == 'enabled' if item.want != 'masked' else omit }}"
+    masked: "{{ true if item.want == 'masked' else omit }}"
+  loop: "{{ zn_units_items | selectattr('zn_exists') | list }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.want }} (is {{ item.state }})"
+  tags: [zn_item]
+
+- name: "unit"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: true
+  loop: "{{ zn_units_items | rejectattr('zn_exists') | list }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.want }} (not installed)"
+  tags: [zn_item]

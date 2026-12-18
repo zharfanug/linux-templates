@@ -1,0 +1,42 @@
+# Lines the release sets in Debian's own files (lineinfile: regexp → line).
+zn_edits_lines:
+  - {path: /etc/login.defs, regexp: '^UMASK\s', line: "UMASK\t\t027"}
+  - {path: /etc/security/faillock.conf, regexp: '^deny\s*=', line: "deny = 5"}
+  - {path: /etc/security/faillock.conf, regexp: '^unlock_time\s*=', line: "unlock_time = 900"}
+  - {path: /etc/pam.d/su, regexp: '^auth\s+required\s+pam_wheel\.so\s+use_uid\s+group=sudo',
+     line: "auth       required   pam_wheel.so use_uid group=sudo", insertafter: '^auth\s+sufficient\s+pam_rootok\.so'}
+  - {path: /etc/audit/auditd.conf, regexp: '^log_group\s*=', line: "log_group = root"}
+  - {path: /etc/audit/auditd.conf, regexp: '^max_log_file\s*=', line: "max_log_file = 200"}
+  - {path: /etc/audit/auditd.conf, regexp: '^max_log_file_action\s*=', line: "max_log_file_action = keep_logs"}
+  - {path: /etc/audit/auditd.conf, regexp: '^space_left\s*=', line: "space_left = 15%"}
+  - {path: /etc/audit/auditd.conf, regexp: '^space_left_action\s*=', line: "space_left_action = exec /usr/local/sbin/audit-space-warn"}
+  - {path: /etc/audit/auditd.conf, regexp: '^admin_space_left\s*=', line: "admin_space_left = 3%"}
+  - {path: /etc/audit/auditd.conf, regexp: '^admin_space_left_action\s*=', line: "admin_space_left_action = halt"}
+  - {path: /etc/audit/auditd.conf, regexp: '^disk_full_action\s*=', line: "disk_full_action = halt"}
+  - {path: /etc/audit/auditd.conf, regexp: '^disk_error_action\s*=', line: "disk_error_action = halt"}
+  - {path: /etc/default/aide, regexp: '^COPYNEWDB=', line: "COPYNEWDB=ifnochange"}
+  - {path: /etc/default/aide, regexp: '^MAILCMD=', line: "MAILCMD='sh -c \"cat >/dev/null\"'"}
+  - {path: /etc/default/sysstat, regexp: '^ENABLED=', line: 'ENABLED="true"'}
+  - {path: /etc/dhcpcd.conf, regexp: '^ipv4only$', line: "ipv4only"}
+
+# PAM profiles (pam-auth-update) and the module each one puts in common-*.
+zn_edits_pam:
+  - {profile: pwquality, module: pam_pwquality.so, file: /etc/pam.d/common-password}
+  - {profile: faillock, module: pam_faillock.so, file: /etc/pam.d/common-auth}
+  - {profile: faillock_notify, module: pam_faillock.so, file: /etc/pam.d/common-account}
+  - {profile: pwhistory, module: pam_pwhistory.so, file: /etc/pam.d/common-password}
+  - {profile: umask-027, module: pam_umask.so, file: /etc/pam.d/common-session}
+
+# Owner / mode of system paths (state: file | directory | absent).
+zn_edits_paths:
+  - {path: /etc/crontab, state: file, mode: "0600"}
+  - {path: /etc/cron.hourly, state: directory, mode: "0700"}
+  - {path: /etc/cron.daily, state: directory, mode: "0700"}
+  - {path: /etc/cron.weekly, state: directory, mode: "0700"}
+  - {path: /etc/cron.monthly, state: directory, mode: "0700"}
+  - {path: /etc/cron.d, state: directory, mode: "0700"}
+  - {path: /etc/ssh/sshd_config, state: file, mode: "0600"}
+  - {path: /root/.ssh, state: directory, mode: "0700"}
+  - {path: /var/log/archives, state: directory, mode: "0755"}
+  - {path: /etc/cron.deny, state: absent}
+  - {path: /etc/audit/rules.d/audit.rules, state: absent}

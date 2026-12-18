@@ -2,6 +2,7 @@
 # owner and mode. Admin-owned files are only created when missing.
 - name: Files of this VM's layers (a later layer wins)
   ansible.builtin.set_fact:
+    zn_files_dir: "{{ role_path }}/files"
     zn_files_effective: >-
       {%- set d = {} -%}
       {%- for e in zn_files if e.layer in zn_layers -%}

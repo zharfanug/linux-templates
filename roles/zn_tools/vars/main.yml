@@ -1,0 +1,9 @@
+# Tools the images download at build time (not Debian packages): present
+# and executable. The patch downloads them again (Stage 2).
+zn_tools:
+  - {path: /opt/zn-motd/bin/zn-motd, kind: executable}
+  - {path: /usr/local/bin/zn-motd, kind: link}
+  - {path: /opt/zn-motd/conf/zn-motd.conf, kind: file}
+  - {path: /etc/profile.d/zn-motd.sh, kind: file}
+  - {path: /usr/local/bin/witr, kind: executable}
+  - {path: /usr/local/bin/durank, kind: executable}

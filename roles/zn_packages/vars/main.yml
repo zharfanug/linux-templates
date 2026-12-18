@@ -66,3 +66,7 @@ zn_packages:
     - containerd.io
     - docker-buildx-plugin
     - docker-compose-plugin
+# Packages the release removed (not installed on its images).
+zn_packages_absent:
+  os:
+    - systemd-timesyncd

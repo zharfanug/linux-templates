@@ -1,0 +1,80 @@
+# What the template files set must also be in effect now (needs zn_files):
+#   sysctl: every key of the release's sysctl.d files has its value now
+#           (a later file wins, like sysctl --system); patch: sysctl --system.
+#   blocked kernel modules (modprobe.d "install <m> /bin/false"): not loaded;
+#           a loaded one is "pending reboot" (never unloaded by the patch).
+- name: Expected sysctl values and blocked modules
+  ansible.builtin.set_fact:
+    zn_runtime_sysctl: >-
+      {%- set d = {} -%}
+      {%- for e in zn_files_effective | sort(attribute='path') if e.path.startswith('/etc/sysctl.d/') -%}
+      {%- for l in lookup('ansible.builtin.file', zn_files_dir ~ '/' ~ e.src).splitlines() -%}
+      {%- set m = l | regex_search('^\\s*([a-z0-9_.]+)\\s*=\\s*(.*?)\\s*$', '\\1', '\\2') -%}
+      {%- if m -%}{%- set _ = d.update({m[0]: m[1]}) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ d }}
+    zn_runtime_blocked: >-
+      {%- set out = [] -%}
+      {%- for e in zn_files_effective if e.path.startswith('/etc/modprobe.d/') -%}
+      {%- for l in lookup('ansible.builtin.file', zn_files_dir ~ '/' ~ e.src).splitlines() -%}
+      {%- set m = l | regex_search('^install\\s+(\\S+)\\s+/bin/(false|true)', '\\1') -%}
+      {%- if m -%}{%- set _ = out.append(m[0] | replace('-', '_')) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out | unique }}
+
+- name: Values now
+  ansible.builtin.command:
+    argv: "{{ ['sysctl', '-e'] + (zn_runtime_sysctl.keys() | list) }}"
+  register: zn_runtime_now
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Loaded modules
+  ansible.builtin.slurp:
+    src: /proc/modules
+  register: zn_runtime_modules
+
+- name: Compare
+  ansible.builtin.set_fact:
+    zn_runtime_sysctl_items: >-
+      {%- set now = {} -%}
+      {%- for l in zn_runtime_now.stdout_lines -%}
+      {%- set f = l.split(' = ', 1) -%}
+      {%- if f | length == 2 -%}{%- set _ = now.update({f[0]: f[1]}) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- for k, v in zn_runtime_sysctl.items() -%}
+      {%- set _ = out.append({'name': k ~ ' = ' ~ v, 'now': now.get(k, 'unknown key'),
+                              'ok': (now.get(k, '') | regex_replace('\\s+', ' ')) == (v | regex_replace('\\s+', ' '))}) -%}
+      {%- endfor -%}
+      {{ out }}
+    zn_runtime_module_items: >-
+      {%- set loaded = (zn_runtime_modules.content | b64decode).splitlines() | map('split', ' ') | map('first') | list -%}
+      {%- set out = [] -%}
+      {%- for m in zn_runtime_blocked -%}
+      {%- set _ = out.append({'name': m, 'zn_pending': m in loaded}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: "sysctl now"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: not item.ok
+  loop: "{{ zn_runtime_sysctl_items }}"
+  loop_control:
+    label: "{{ item.name }}{{ '' if item.ok else ' (now ' ~ item.now ~ ')' }}"
+  tags: [zn_item]
+
+- name: "module not loaded"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: item.zn_pending
+  loop: "{{ zn_runtime_module_items }}"
+  loop_control:
+    label: "{{ item.name }}{{ ' (loaded: pending reboot)' if item.zn_pending else '' }}"
+  tags: [zn_item]

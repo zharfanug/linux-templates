@@ -1,0 +1,49 @@
+# The release's changes to Debian's own files, PAM profiles and modes.
+- name: "line"
+  ansible.builtin.lineinfile:
+    path: "{{ item.path }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    insertafter: "{{ item.insertafter | default(omit) }}"
+  loop: "{{ zn_edits_lines }}"
+  loop_control:
+    label: "{{ item.path }}: {{ item.line }}"
+  tags: [zn_item]
+
+- name: PAM stacks
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: "{{ zn_edits_pam | map(attribute='file') | unique }}"
+  register: zn_edits_pam_files
+
+- name: "pam profile"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: item.module not in zn_edits_pam_text[item.file]
+  vars:
+    zn_edits_pam_text: "{{ dict(zn_edits_pam_files.results | map(attribute='item')
+                               | zip(zn_edits_pam_files.results | map(attribute='content') | map('b64decode'))) }}"
+  loop: "{{ zn_edits_pam }}"
+  loop_control:
+    label: "{{ item.profile }} ({{ item.module }} in {{ item.file }})"
+  register: zn_edits_pam_check
+  tags: [zn_item]
+
+- name: Enable the PAM profiles
+  ansible.builtin.command:
+    argv: "{{ ['pam-auth-update', '--package', '--enable'] + (zn_edits_pam | map(attribute='profile') | unique | list) }}"
+  when: not zn_check and (zn_edits_pam_check.results | selectattr('changed') | list | length > 0)
+  changed_when: true
+
+- name: "path"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: "{{ item.state }}"
+    owner: "{{ 'root' if item.state != 'absent' else omit }}"
+    group: "{{ 'root' if item.state != 'absent' else omit }}"
+    mode: "{{ item.mode | default(omit) }}"
+  loop: "{{ zn_edits_paths }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.mode | default(item.state) }}"
+  tags: [zn_item]

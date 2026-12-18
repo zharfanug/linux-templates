@@ -16,3 +16,8 @@
     - zn_release_target
     - zn_packages
     - zn_files
+    - zn_edits
+    - zn_units
+    - zn_runtime
+    - zn_tools
+    - zn_audit_generated

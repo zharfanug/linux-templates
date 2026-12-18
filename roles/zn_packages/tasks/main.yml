@@ -56,3 +56,18 @@
     state: present
     install_recommends: false
   when: not zn_check and (zn_packages_items | rejectattr('zn_exists') | list | length > 0)
+
+- name: "package absent"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: item in zn_installed
+  loop: "{{ zn_layers | select('in', zn_packages_absent) | map('extract', zn_packages_absent) | flatten | unique }}"
+  tags: [zn_item]
+
+- name: Remove packages the release dropped
+  ansible.builtin.apt:
+    name: "{{ zn_layers | select('in', zn_packages_absent) | map('extract', zn_packages_absent) | flatten | unique
+              | select('in', zn_installed) | list }}"
+    state: absent
+  when: not zn_check
