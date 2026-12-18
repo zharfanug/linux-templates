@@ -1,0 +1,4 @@
+# Only OpenSSH from trixie-backports (post-quantum SSH, OpenSSH >= 10.6).
+Package: openssh-server openssh-client openssh-sftp-server openssh-common
+Pin: release n=trixie-backports
+Pin-Priority: 500

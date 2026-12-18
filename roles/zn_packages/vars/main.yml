@@ -1,0 +1,68 @@
+# Packages of ova-templates v1.7.0, per layer (os always, platform_<p>,
+# role_<r> when the template has that role). Generated; do not edit by hand.
+zn_packages:
+  os:
+    - sudo
+    - cron
+    - chrony
+    - unattended-upgrades
+    - tzdata
+    - ca-certificates
+    - openssl
+    - openssh-server
+    - openssh-client
+    - nftables
+    - fail2ban
+    - auditd
+    - aide
+    - btrfs-progs
+    - zstd
+    - rsync
+    - unzip
+    - lvm2
+    - thin-provisioning-tools
+    - iputils-ping
+    - curl
+    - wget
+    - bind9-dnsutils
+    - tcpdump
+    - logrotate
+    - sysstat
+    - htop
+    - lsof
+    - less
+    - nano
+    - vim
+    - jq
+    - python3
+    - python3-pip
+    - python3-venv
+    - linux-image-amd64
+    - grub-efi-amd64
+    - systemd-sysv
+    - dbus
+    - locales
+    - ifupdown
+    - dhcpcd-base
+    - linux-sysctl-defaults
+    - apparmor
+    - apparmor-utils
+    - libpam-pwquality
+    - cracklib-runtime
+    - audispd-plugins
+    - aide-common
+    - python3-systemd
+  platform_vmware:
+    - open-vm-tools
+    - cloud-init
+    - cloud-guest-utils
+  platform_qemu:
+    - qemu-guest-agent
+    - cloud-init
+    - cloud-guest-utils
+  role_docker:
+    - docker-ce
+    - docker-ce-cli
+    - containerd.io
+    - docker-buildx-plugin
+    - docker-compose-plugin

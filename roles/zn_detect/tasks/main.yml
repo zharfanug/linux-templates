@@ -1,0 +1,27 @@
+# Platform and roles of the VM (needs zn_release): sets zn_platform
+# (vmware | qemu), zn_roles (e.g. [docker]) and zn_layers, the file and
+# package layers that apply, in order.
+- name: Detect the platform
+  ansible.builtin.command: systemd-detect-virt
+  register: zn_detect_virt
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Platform and roles
+  ansible.builtin.set_fact:
+    zn_platform: "{{ {'vmware': 'vmware', 'kvm': 'qemu', 'qemu': 'qemu'}[zn_detect_virt.stdout | trim] | default('unknown') }}"
+    zn_roles: "{{ ['docker'] if '-docker-' in zn_release.template else [] }}"
+
+- name: Supported platform
+  ansible.builtin.assert:
+    that: zn_platform in ['vmware', 'qemu']
+    fail_msg: "unsupported platform '{{ zn_detect_virt.stdout | trim }}' (vmware or kvm expected)"
+    quiet: true
+
+- name: Layers
+  ansible.builtin.set_fact:
+    zn_layers: >-
+      {{ ['os', 'os_build', 'platform_' ~ zn_platform]
+         + (zn_roles | map('regex_replace', '^(.*)$', 'role_\1') | list)
+         + (zn_roles | map('regex_replace', '^(.*)$', 'role_\1_build') | list) }}

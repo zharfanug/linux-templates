@@ -1,0 +1,9 @@
+# The release file says this release (written last by the patch, Stage 2).
+- name: "release"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+    success_msg: "{{ zn_release.version }} (target {{ zn_target_version }})"
+  changed_when: zn_release.version != zn_target_version
+  loop: ["/etc/{{ zn_prefix }}-release: {{ zn_target_version }}"]
+  tags: [zn_item]

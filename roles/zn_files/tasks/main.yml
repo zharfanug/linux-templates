@@ -1,0 +1,42 @@
+# Template files of the release (vars/main.yml, files/<layer>/): content,
+# owner and mode. Admin-owned files are only created when missing.
+- name: Files of this VM's layers (a later layer wins)
+  ansible.builtin.set_fact:
+    zn_files_effective: >-
+      {%- set d = {} -%}
+      {%- for e in zn_files if e.layer in zn_layers -%}
+      {%- set _ = d.update({e.path: e}) -%}
+      {%- endfor -%}
+      {{ d.values() | list }}
+
+- name: Look at the files
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: false
+  loop: "{{ zn_files_effective }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: zn_files_stat
+  check_mode: false
+
+- name: Mark the missing ones
+  ansible.builtin.set_fact:
+    zn_files_items: >-
+      {%- set out = [] -%}
+      {%- for r in zn_files_stat.results -%}
+      {%- set _ = out.append(r.item | combine({'zn_exists': r.stat.exists})) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: "file"
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.path }}"
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+    force: "{{ not (item.admin_owned | default(false)) }}"
+  loop: "{{ zn_files_items }}"
+  loop_control:
+    label: "{{ item.path }}"
+  tags: [zn_item]

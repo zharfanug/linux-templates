@@ -1,0 +1,58 @@
+# Packages of the release (vars/main.yml): installed, no version pins
+# (daily security updates change versions), except OpenSSH >= 10.6.
+# dpkg-query, not package_facts: that needs python3-apt, which older
+# releases don't have (the check runs on any release).
+- name: Installed packages
+  ansible.builtin.command: dpkg-query -W -f '${db:Status-Status}\t${Package}\t${Version}\n'
+  register: zn_dpkg
+  changed_when: false
+  check_mode: false
+
+- name: Parse the package list
+  ansible.builtin.set_fact:
+    zn_installed: >-
+      {%- set d = {} -%}
+      {%- for line in zn_dpkg.stdout_lines if line.startswith('installed\t') -%}
+      {%- set f = line.split('\t') -%}
+      {%- set _ = d.update({f[1]: f[2]}) -%}
+      {%- endfor -%}
+      {{ d }}
+
+- name: Packages of this VM's layers
+  ansible.builtin.set_fact:
+    zn_packages_items: >-
+      {%- set out = [] -%}
+      {%- for layer in zn_layers if layer in zn_packages -%}
+      {%- for p in zn_packages[layer] if p not in (out | map(attribute='name')) -%}
+      {%- set _ = out.append({'name': p, 'zn_exists': p in zn_installed}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: "package"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+    success_msg: "{{ item.name }}{{ '' if item.zn_exists else ' (not installed)' }}"
+  changed_when: not item.zn_exists
+  loop: "{{ zn_packages_items }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [zn_item]
+
+- name: "package: openssh-server >= 10.6 (backports)"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+    success_msg: "openssh-server {{ zn_ssh_version }}"
+  vars:
+    zn_ssh_version: "{{ zn_installed['openssh-server'] | default('0') }}"
+  changed_when: zn_ssh_version | regex_replace('^[0-9]+:', '') is version('10.6', '<')
+  tags: [zn_item]
+
+- name: Install missing packages
+  ansible.builtin.apt:
+    name: "{{ zn_packages_items | rejectattr('zn_exists') | map(attribute='name') | list }}"
+    state: present
+    install_recommends: false
+  when: not zn_check and (zn_packages_items | rejectattr('zn_exists') | list | length > 0)

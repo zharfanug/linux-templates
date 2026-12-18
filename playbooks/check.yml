@@ -1,0 +1,18 @@
+# Full check: is this VM configured exactly as release zn_target_version?
+# Changes nothing (check mode). One line per item that is not ok:
+# differs, missing or failed (zn_report at the end).
+#   ansible-playbook -i <inventory> playbooks/check.yml
+- name: Check against the release
+  hosts: all
+  gather_facts: false
+  become: true
+  check_mode: true
+  diff: false
+  vars:
+    zn_check: true   # play-level check_mode doesn't set ansible_check_mode
+  roles:
+    - zn_release
+    - zn_detect
+    - zn_release_target
+    - zn_packages
+    - zn_files

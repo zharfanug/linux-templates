@@ -1,2 +1,6 @@
 # Release file written by the images (/etc/<prefix>-release).
 zn_prefix: zn
+# The release this checkout of linux-templates checks and patches to.
+zn_target_version: "1.7.0"
+# true in playbooks/check.yml (read-only run); --check also counts.
+zn_check: "{{ ansible_check_mode }}"
