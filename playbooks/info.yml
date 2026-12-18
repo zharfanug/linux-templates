@@ -1,0 +1,11 @@
+# Show which template and release each VM is on. Changes nothing.
+#   ansible-playbook playbooks/info.yml [-i inventory]
+- name: Release info
+  hosts: all
+  gather_facts: false
+  roles:
+    - zn_release
+  tasks:
+    - name: Release
+      ansible.builtin.debug:
+        msg: "{{ zn_release.template }} {{ zn_release.version }} (build {{ zn_release.build | default('?') }})"

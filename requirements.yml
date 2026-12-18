@@ -1,0 +1,2 @@
+# Collections the playbooks use (ansible-galaxy collection install -r requirements.yml).
+collections: []

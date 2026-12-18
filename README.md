@@ -20,7 +20,7 @@ checks against ova-templates v1.7.0.
   that only take effect after a restart are applied and listed; the VM
   is never rebooted for you.
 
-Work in progress: the playbooks are not released yet.
+Work in progress: the playbooks are not released yet. Usage: [docs/usage.md](docs/usage.md).
 
 ## License
 

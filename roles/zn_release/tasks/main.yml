@@ -1,0 +1,21 @@
+# Read the release the VM was built as (or last patched to) into
+# zn_release: {template, version, build}. Fails when the file is missing:
+# the VM was not made from these images.
+- name: Read /etc/{{ zn_prefix }}-release
+  ansible.builtin.slurp:
+    src: "/etc/{{ zn_prefix }}-release"
+  register: zn_release_file
+
+- name: Parse the release file
+  ansible.builtin.set_fact:
+    zn_release: "{{ zn_release | default({}) | combine({item.0 | lower: item.1}) }}"
+  loop: "{{ zn_release_file.content | b64decode
+            | regex_findall('(?m)^' ~ (zn_prefix | upper) ~ '_([A-Z_]+)=\"?([^\"\\n]*)\"?$') }}"
+  loop_control:
+    label: "{{ item.0 | lower }}"
+
+- name: Release found
+  ansible.builtin.assert:
+    that: zn_release.version is defined and zn_release.template is defined
+    fail_msg: "/etc/{{ zn_prefix }}-release has no template / version"
+    quiet: true

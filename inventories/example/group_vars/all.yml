@@ -1,0 +1,6 @@
+# The images listen for SSH on port 10022 and accept only
+# ssh-mldsa44-ed25519 keys (OpenSSH 10.6 or newer on the control host).
+ansible_port: 10022
+ansible_user: admin
+ansible_ssh_private_key_file: ~/.ssh/id_mldsa44_ed25519
+# sudo password: pass with --ask-become-pass (-K) or from a vault.
