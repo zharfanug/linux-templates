@@ -19,6 +19,15 @@
     label: "{{ item.item.path }}{{ '' if item.stat.exists else ' (not there)' }}"
   tags: [zn_item]
 
+- name: Missing tools
+  ansible.builtin.set_fact:
+    zn_tools_missing: >-
+      {{ zn_tools_stat.results | rejectattr('stat.exists') | map(attribute='item.path') | list }}
+
+- name: Download missing tools
+  ansible.builtin.include_tasks: patch.yml
+  when: not zn_check and zn_tools_missing | length > 0
+
 - name: "file: /etc/motd empty"
   ansible.builtin.copy:
     content: ""
@@ -26,4 +35,5 @@
     owner: root
     group: root
     mode: "0644"
+  register: zn_tools_motd
   tags: [zn_item]

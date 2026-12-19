@@ -8,7 +8,12 @@
   loop: "{{ zn_edits_lines }}"
   loop_control:
     label: "{{ item.path }}: {{ item.line }}"
+  register: zn_edits_line_res
   tags: [zn_item]
+
+- name: Record changed paths
+  ansible.builtin.set_fact:
+    zn_changed_paths: "{{ zn_changed_paths | default([]) + (zn_edits_line_res.results | selectattr('changed') | map(attribute='item.path') | list) }}"
 
 - name: PAM stacks
   ansible.builtin.slurp:
@@ -35,6 +40,7 @@
     argv: "{{ ['pam-auth-update', '--package', '--enable'] + (zn_edits_pam | map(attribute='profile') | unique | list) }}"
   when: not zn_check and (zn_edits_pam_check.results | selectattr('changed') | list | length > 0)
   changed_when: true
+  register: zn_edits_pam_res
 
 - name: "path"
   ansible.builtin.file:
@@ -46,4 +52,9 @@
   loop: "{{ zn_edits_paths }}"
   loop_control:
     label: "{{ item.path }} {{ item.mode | default(item.state) }}"
+  register: zn_edits_path_res
   tags: [zn_item]
+
+- name: Record changed paths
+  ansible.builtin.set_fact:
+    zn_changed_paths: "{{ zn_changed_paths | default([]) + (zn_edits_path_res.results | selectattr('changed') | map(attribute='item.path') | list) }}"

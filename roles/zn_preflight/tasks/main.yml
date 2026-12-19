@@ -1,0 +1,63 @@
+# Before the patch changes anything: the VM's release can be patched, and
+# AIDE has no unaccepted changes (the apt hook accepts the baseline after
+# every apt run, so this must come first).
+- name: Release can be patched
+  ansible.builtin.assert:
+    that:
+      - zn_release.version is version(zn_patch_from, '>=')
+      - zn_release.version is version(zn_target_version, '<=')
+    fail_msg: >-
+      {{ zn_release.template }} {{ zn_release.version }} can't be patched to {{ zn_target_version }}
+      (from {{ zn_patch_from }} up to {{ zn_target_version }}; older VMs: redeploy from a current image)
+    quiet: true
+
+- name: Interrupted patch
+  ansible.builtin.stat:
+    path: /var/lib/zn-patch/in-progress
+    get_checksum: false
+  register: zn_preflight_marker
+
+- name: AIDE baseline
+  ansible.builtin.stat:
+    path: /var/lib/aide/aide.db
+    get_checksum: false
+  register: zn_preflight_aidedb
+
+- name: AIDE check before patching (a few minutes)
+  ansible.builtin.shell: nice -n 19 ionice -c3 aide --config /etc/aide/aide.conf --check > /var/log/aide/aide-prepatch.log 2>&1
+  register: zn_preflight_aide
+  changed_when: false
+  failed_when: false
+  when: zn_preflight_aidedb.stat.exists
+
+- name: AIDE report
+  ansible.builtin.command: sed -n '1,/^Detailed information/p' /var/log/aide/aide-prepatch.log
+  register: zn_preflight_aide_report
+  changed_when: false
+  when: zn_preflight_aidedb.stat.exists and zn_preflight_aide.rc != 0
+
+- name: AIDE has no unaccepted changes
+  ansible.builtin.assert:
+    that: zn_preflight_aide.rc == 0 or (zn_preflight_aide.rc < 14 and zn_accept_dirty | bool)
+    fail_msg: |
+      AIDE {{ 'error' if zn_preflight_aide.rc >= 14 else 'found changes nobody accepted yet' }} (exit {{ zn_preflight_aide.rc }}),
+      so the patch stops before changing anything. Report: /var/log/aide/aide-prepatch.log
+      {{ zn_preflight_aide_report.stdout | default('') }}
+      {% if zn_preflight_marker.stat.exists %}A previous patch stopped halfway (/var/lib/zn-patch/in-progress): its own changes are in this report.
+      {% endif %}After reviewing them: run again with -e zn_accept_dirty=true (or aide-accept on the VM).
+    quiet: true
+  when: zn_preflight_aidedb.stat.exists
+
+- name: Directory for the patch marker
+  ansible.builtin.file:
+    path: /var/lib/zn-patch
+    state: directory
+    mode: "0755"
+  when: not zn_check
+
+- name: Mark the patch as running (removed when it finished)
+  ansible.builtin.copy:
+    dest: /var/lib/zn-patch/in-progress
+    content: "{{ zn_release.version }} -> {{ zn_target_version }}\n"
+    mode: "0644"
+  when: not zn_check

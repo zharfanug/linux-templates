@@ -55,6 +55,7 @@
     name: "{{ zn_packages_items | rejectattr('zn_exists') | map(attribute='name') | list }}"
     state: present
     install_recommends: false
+    update_cache: true
   when: not zn_check and (zn_packages_items | rejectattr('zn_exists') | list | length > 0)
 
 - name: "package absent"
@@ -70,4 +71,12 @@
     name: "{{ zn_layers | select('in', zn_packages_absent) | map('extract', zn_packages_absent) | flatten | unique
               | select('in', zn_installed) | list }}"
     state: absent
-  when: not zn_check
+  when: not zn_check and (zn_layers | select('in', zn_packages_absent) | map('extract', zn_packages_absent) | flatten
+                          | select('in', zn_installed) | list | length > 0)
+
+- name: OpenSSH from backports (>= 10.6)
+  ansible.builtin.apt:
+    name: [openssh-server, openssh-client, openssh-sftp-server]
+    state: latest
+    update_cache: true
+  when: not zn_check and (zn_installed['openssh-server'] | default('0') | regex_replace('^[0-9]+:', '')) is version('10.6', '<')

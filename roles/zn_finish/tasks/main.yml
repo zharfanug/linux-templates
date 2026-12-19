@@ -1,0 +1,65 @@
+# End of the patch: the reboot list, the new AIDE baseline, the release file.
+- name: What waits for a reboot
+  ansible.builtin.set_fact:
+    zn_finish_pending: >-
+      {{ zn_apply_pending | default([])
+         + (zn_runtime_module_items | default([]) | selectattr('zn_pending') | map(attribute='name')
+            | map('regex_replace', '^', 'module loaded: ') | list) }}
+
+- name: Previously pending
+  ansible.builtin.slurp:
+    src: /run/zn-reboot-pending
+  register: zn_finish_old_pending
+  failed_when: false
+
+# /run is tmpfs: both files are gone after the reboot.
+- name: Write the reboot list
+  ansible.builtin.copy:
+    dest: /run/zn-reboot-pending
+    content: "{{ ((zn_finish_old_pending.content | default('') | b64decode).splitlines() + zn_finish_pending) | select | unique | join('\n') }}\n"
+    mode: "0644"
+  when: zn_finish_pending | length > 0
+
+- name: Flag the reboot
+  ansible.builtin.copy:
+    dest: /run/reboot-required
+    content: "*** System restart required ***\n"
+    mode: "0644"
+  when: zn_finish_pending | length > 0
+
+- name: Accept the patched state as the AIDE baseline (a few minutes)
+  ansible.builtin.command: /usr/local/sbin/aide-accept
+  changed_when: true
+  # apt's hook already accepted package changes; this covers the rest.
+  when: >-
+    zn_preflight_aidedb.stat.exists | default(false)
+    and (zn_release.version != zn_target_version
+         or zn_preflight_marker.stat.exists | default(false)
+         or zn_preflight_aide.rc | default(0) != 0
+         or zn_changed_paths | default([]) | length > 0
+         or zn_units_res1 is changed or zn_units_res2 is changed
+         or zn_edits_pam_res is changed or zn_tools_motd is changed
+         or zn_tools_missing | default([]) | length > 0)
+
+- name: "release"
+  ansible.builtin.copy:
+    dest: "/etc/{{ zn_prefix }}-release"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      {{ zn_prefix | upper }}_TEMPLATE="{{ zn_release.template }}"
+      {{ zn_prefix | upper }}_VERSION="{{ zn_target_version }}"
+      {{ zn_prefix | upper }}_BUILD="{{ zn_release.build | default('') }}"
+      {{ zn_prefix | upper }}_PATCHED="{{ ((zn_release.patched ~ ', ') if zn_release.patched | default('') else '') ~ zn_release.version ~ ' -> ' ~ zn_target_version }}"
+  when: zn_release.version != zn_target_version
+
+- name: Reboot needed
+  ansible.builtin.debug:
+    msg: "Restart the VM when convenient for: {{ zn_finish_pending | join(', ') }}"
+  when: zn_finish_pending | length > 0
+
+- name: Patch finished
+  ansible.builtin.file:
+    path: /var/lib/zn-patch/in-progress
+    state: absent

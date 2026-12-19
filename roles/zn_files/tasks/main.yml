@@ -29,6 +29,17 @@
       {%- endfor -%}
       {{ out }}
 
+# copy doesn't create parent directories (e.g. /etc/chrony before chrony is installed).
+- name: Parent directories of missing files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ zn_files_items | rejectattr('zn_exists') | map(attribute='path') | map('dirname') | unique | list }}"
+  when: not zn_check
+
 - name: "file"
   ansible.builtin.copy:
     src: "{{ item.src }}"
@@ -40,4 +51,9 @@
   loop: "{{ zn_files_items }}"
   loop_control:
     label: "{{ item.path }}"
+  register: zn_files_copy
   tags: [zn_item]
+
+- name: Record changed paths
+  ansible.builtin.set_fact:
+    zn_changed_paths: "{{ zn_changed_paths | default([]) + (zn_files_copy.results | selectattr('changed') | map(attribute='item.path') | list) }}"

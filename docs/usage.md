@@ -41,4 +41,37 @@ presence).
 
 Set `ZN_REPORT_JSON=<file>` to also get the report as JSON.
 
-The patch playbook follows.
+## Patch
+
+```sh
+ansible-playbook -i inventories/mine/hosts.yml -K playbooks/patch.yml --check   # same as check.yml
+ansible-playbook -i inventories/mine/hosts.yml -K playbooks/patch.yml
+```
+
+Brings a VM of release 1.6.0 or later to the release of this checkout. Order:
+
+1. **Preflight:** the release can be patched, and AIDE has no unaccepted
+   changes. Otherwise the patch stops before changing anything and shows the
+   AIDE report. Review it, then run again with `-e zn_accept_dirty=true`.
+2. Files, packages (`apt`: needs the VM's repositories), lines in Debian's
+   files, PAM profiles, units, generated audit rules, missing tools.
+3. **Apply:** each needed action once (systemd reload, sshd reload after
+   `sshd -t`, firewall `nft -f` after `nft -c`, fail2ban, sysctl, chrony,
+   journald, auditd settings, audit rules compiled, `update-grub`).
+4. **Finish:** a new AIDE baseline (only when something changed), then the
+   release file (`ZN_PATCHED` records each patch).
+
+It never reboots. What only takes effect after a restart (locked audit
+rules, kernel command line, a new kernel, a loaded module that is now
+blocked) is listed at the end, written to `/run/zn-reboot-pending` and
+`/run/reboot-required`, and shown by the check as `pending reboot` until
+the VM restarts.
+
+Run it again any time: a second run changes nothing. If a run stops
+halfway, the next one sees `/var/lib/zn-patch/in-progress`, reports
+that AIDE's changes are probably its own, and applies every action
+again.
+
+Not changed: what each VM sets at first boot (users, passwords, host
+name, network). Existing password hashes stay as they are until the
+password is next changed (new ones use yescrypt).

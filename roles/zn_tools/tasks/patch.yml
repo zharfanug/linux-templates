@@ -1,0 +1,25 @@
+# Patch: download the tools that are missing, like the build does.
+- name: witr (checked against the release's SHA256SUMS)
+  ansible.builtin.get_url:
+    url: "https://github.com/pranshuparmar/witr/releases/latest/download/witr-linux-amd64"
+    dest: /usr/local/bin/witr
+    checksum: "sha256:https://github.com/pranshuparmar/witr/releases/latest/download/SHA256SUMS"
+    owner: root
+    group: root
+    mode: "0755"
+  when: "'/usr/local/bin/witr' in zn_tools_missing"
+
+- name: durank
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/zharfanug/linux-helper/latest/durank.sh"
+    dest: /usr/local/bin/durank
+    owner: root
+    group: root
+    mode: "0755"
+  when: "'/usr/local/bin/durank' in zn_tools_missing"
+
+- name: zn-motd present
+  ansible.builtin.assert:
+    that: zn_tools_missing | select('search', 'zn-motd') | list | length == 0
+    fail_msg: "zn-motd is missing ({{ zn_tools_missing | select('search', 'zn-motd') | join(', ') }}): reinstall it from https://github.com/zharfanug/zn-motd"
+    quiet: true

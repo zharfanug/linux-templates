@@ -22,4 +22,9 @@
       -a always,exit -F arch={{ arch }} -F path={{ prog }} -F perm=x -F auid>=1000 -F auid!=unset -F key=privileged
       {% endfor %}
       {% endfor %}
+  register: zn_audit_privileged
   tags: [zn_item]
+
+- name: Record changed paths
+  ansible.builtin.set_fact:
+    zn_changed_paths: "{{ zn_changed_paths | default([]) + (['/etc/audit/rules.d/31-privileged.rules'] if zn_audit_privileged.changed else []) }}"

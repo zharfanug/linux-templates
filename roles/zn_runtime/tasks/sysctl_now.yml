@@ -1,0 +1,23 @@
+# Read the sysctl values now and compare (included twice by main.yml).
+- name: Values now
+  ansible.builtin.command:
+    argv: "{{ ['sysctl', '-e'] + (zn_runtime_sysctl.keys() | list) }}"
+  register: zn_runtime_now
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Compare sysctl
+  ansible.builtin.set_fact:
+    zn_runtime_sysctl_items: >-
+      {%- set now = {} -%}
+      {%- for l in zn_runtime_now.stdout_lines -%}
+      {%- set f = l.split(' = ', 1) -%}
+      {%- if f | length == 2 -%}{%- set _ = now.update({f[0]: f[1]}) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- for k, v in zn_runtime_sysctl.items() -%}
+      {%- set _ = out.append({'name': k ~ ' = ' ~ v, 'now': now.get(k, 'unknown key'),
+                              'ok': (now.get(k, '') | regex_replace('\\s+', ' ')) == (v | regex_replace('\\s+', ' '))}) -%}
+      {%- endfor -%}
+      {{ out }}

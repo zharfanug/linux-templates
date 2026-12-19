@@ -1,0 +1,94 @@
+# After the files / edits: make the changes take effect, each action once,
+# from zn_changed_paths. Never reboots: what needs one goes to
+# zn_apply_pending (written by zn_finish).
+# After an interrupted patch (marker found by zn_preflight), files written
+# by that run look unchanged now: then every action runs.
+- name: Changed
+  ansible.builtin.set_fact:
+    zn_apply_changed: >-
+      {{ (zn_changed_paths | default([])
+          + ((zn_files_effective | map(attribute='path') | list) + (zn_edits_lines | map(attribute='path') | list)
+             + ['/etc/audit/rules.d/31-privileged.rules']
+             if zn_preflight_marker.stat.exists | default(false) else [])) | unique }}
+    zn_apply_pending: []
+
+- name: Reload systemd units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: zn_apply_changed | select('match', '/etc/systemd/') | list | length > 0
+
+- name: sshd configuration valid
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  when: zn_apply_changed | select('match', '/etc/ssh/') | list | length > 0
+
+- name: Reload sshd
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: reloaded
+  when: zn_apply_changed | select('match', '/etc/ssh/') | list | length > 0
+
+# nft -f, not "systemctl reload nftables": Debian's reload flushes the whole
+# ruleset (fail2ban's and Docker's tables too); nftables.conf only replaces
+# its own table.
+- name: Firewall rules valid
+  ansible.builtin.command: nft -c -f /etc/nftables.conf
+  changed_when: false
+  when: zn_apply_changed | select('match', '/etc/nftables') | list | length > 0
+
+- name: Load the firewall rules
+  ansible.builtin.command: nft -f /etc/nftables.conf
+  changed_when: true
+  when: zn_apply_changed | select('match', '/etc/nftables') | list | length > 0
+
+- name: Reload fail2ban
+  ansible.builtin.command: fail2ban-client reload
+  changed_when: true
+  when: zn_apply_changed | select('match', '/etc/fail2ban/') | list | length > 0
+
+- name: Apply sysctl
+  ansible.builtin.command: sysctl --system
+  changed_when: true
+  when: zn_apply_changed | select('match', '/etc/sysctl.d/') | list | length > 0
+
+- name: Restart chrony
+  ansible.builtin.systemd_service:
+    name: chrony.service
+    state: restarted
+  when: zn_apply_changed | select('match', '/etc/chrony/') | list | length > 0
+
+- name: Restart journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: restarted
+  when: zn_apply_changed | select('match', '/etc/systemd/journald.conf.d/') | list | length > 0
+
+- name: Reload auditd settings
+  ansible.builtin.command: auditctl --signal reload
+  changed_when: true
+  when: "'/etc/audit/auditd.conf' in zn_apply_changed"
+
+# Audit rules are locked (-e 2): the new ones load at the next boot.
+- name: Compile the audit rules (loaded at the next boot)
+  ansible.builtin.command: augenrules
+  changed_when: true
+  when: zn_apply_changed | select('match', '/etc/audit/rules.d/') | list | length > 0
+
+- name: Rebuild the GRUB configuration
+  ansible.builtin.command: update-grub
+  changed_when: true
+  when: zn_apply_changed | select('match', '/etc/default/grub') | list | length > 0
+
+- name: Running and newest kernel
+  ansible.builtin.shell: uname -r; ls /boot/vmlinuz-* | sed 's#.*/vmlinuz-##' | sort -V | tail -n1
+  register: zn_apply_kernel
+  changed_when: false
+  check_mode: false
+
+- name: What waits for a reboot
+  ansible.builtin.set_fact:
+    zn_apply_pending: >-
+      {{ (['audit rules (locked until reboot)'] if zn_apply_changed | select('match', '/etc/audit/rules.d/') | list else [])
+         + (['kernel command line (GRUB)'] if zn_apply_changed | select('match', '/etc/default/grub') | list else [])
+         + (['kernel ' ~ zn_apply_kernel.stdout_lines[1]] if zn_apply_kernel.stdout_lines[0] != zn_apply_kernel.stdout_lines[1] else []) }}
+

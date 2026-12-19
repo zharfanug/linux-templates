@@ -1,0 +1,4 @@
+# Oldest release the patch starts from (older VMs: redeploy).
+zn_patch_from: "1.6.0"
+# Patch even when AIDE reports unaccepted changes (only after reviewing them).
+zn_accept_dirty: false

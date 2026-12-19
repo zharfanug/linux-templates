@@ -24,33 +24,16 @@
       {%- endfor -%}
       {{ out | unique }}
 
-- name: Values now
-  ansible.builtin.command:
-    argv: "{{ ['sysctl', '-e'] + (zn_runtime_sysctl.keys() | list) }}"
-  register: zn_runtime_now
-  changed_when: false
-  failed_when: false
-  check_mode: false
+- name: Sysctl values now
+  ansible.builtin.include_tasks: sysctl_now.yml
 
 - name: Loaded modules
   ansible.builtin.slurp:
     src: /proc/modules
   register: zn_runtime_modules
 
-- name: Compare
+- name: Compare modules
   ansible.builtin.set_fact:
-    zn_runtime_sysctl_items: >-
-      {%- set now = {} -%}
-      {%- for l in zn_runtime_now.stdout_lines -%}
-      {%- set f = l.split(' = ', 1) -%}
-      {%- if f | length == 2 -%}{%- set _ = now.update({f[0]: f[1]}) -%}{%- endif -%}
-      {%- endfor -%}
-      {%- set out = [] -%}
-      {%- for k, v in zn_runtime_sysctl.items() -%}
-      {%- set _ = out.append({'name': k ~ ' = ' ~ v, 'now': now.get(k, 'unknown key'),
-                              'ok': (now.get(k, '') | regex_replace('\\s+', ' ')) == (v | regex_replace('\\s+', ' '))}) -%}
-      {%- endfor -%}
-      {{ out }}
     zn_runtime_module_items: >-
       {%- set loaded = (zn_runtime_modules.content | b64decode).splitlines() | map('split', ' ') | map('first') | list -%}
       {%- set out = [] -%}
@@ -59,10 +42,22 @@
       {%- endfor -%}
       {{ out }}
 
+- name: Apply the sysctl values (some differ)
+  ansible.builtin.command: sysctl --system
+  changed_when: true
+  when: not zn_check and (zn_runtime_sysctl_items | rejectattr('ok') | list | length > 0)
+
+- name: Sysctl values after applying
+  ansible.builtin.include_tasks: sysctl_now.yml
+  when: not zn_check
+
+# Check: "differs". Patch (runs after zn_apply's sysctl --system): a value
+# still wrong is a failure.
 - name: "sysctl now"
   ansible.builtin.assert:
-    that: true
+    that: zn_check or item.ok
     quiet: true
+    fail_msg: "{{ item.name }}: still {{ item.now }} after sysctl --system"
   changed_when: not item.ok
   loop: "{{ zn_runtime_sysctl_items }}"
   loop_control:
@@ -77,4 +72,29 @@
   loop: "{{ zn_runtime_module_items }}"
   loop_control:
     label: "{{ item.name }}{{ ' (loaded: pending reboot)' if item.zn_pending else '' }}"
+  tags: [zn_item]
+
+- name: Changes waiting for a reboot (written by the patch)
+  ansible.builtin.slurp:
+    src: /run/zn-reboot-pending
+  register: zn_runtime_pending
+  failed_when: false
+
+- name: Reboot list
+  ansible.builtin.set_fact:
+    zn_runtime_pending_items: >-
+      {%- set out = [] -%}
+      {%- for l in (zn_runtime_pending.content | default('') | b64decode).splitlines() if l -%}
+      {%- set _ = out.append({'name': l, 'zn_pending': true}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: "reboot"
+  ansible.builtin.assert:
+    that: true
+    quiet: true
+  changed_when: true
+  loop: "{{ zn_runtime_pending_items }}"
+  loop_control:
+    label: "{{ item.name }}"
   tags: [zn_item]

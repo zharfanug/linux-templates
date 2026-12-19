@@ -31,6 +31,7 @@
   loop: "{{ zn_units_items | selectattr('zn_exists') | list }}"
   loop_control:
     label: "{{ item.name }} {{ item.want }} (is {{ item.state }})"
+  register: zn_units_res1
   tags: [zn_item]
 
 - name: "unit"
@@ -41,4 +42,5 @@
   loop: "{{ zn_units_items | rejectattr('zn_exists') | list }}"
   loop_control:
     label: "{{ item.name }} {{ item.want }} (not installed)"
+  register: zn_units_res2
   tags: [zn_item]

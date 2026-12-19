@@ -1,0 +1,24 @@
+# Patch: bring a VM (release >= 1.6.0) to release zn_target_version.
+#   ansible-playbook -i <inventory> -K playbooks/patch.yml [-e zn_accept_dirty=true]
+# Stops before changing anything when AIDE reports unaccepted changes.
+# Never reboots: what needs a reboot is listed at the end.
+- name: Patch to the release
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    zn_check: "{{ ansible_check_mode }}"   # --check: same as playbooks/check.yml
+  roles:
+    - zn_release
+    - zn_detect
+    - zn_preflight
+    - zn_release_target
+    - zn_files
+    - zn_packages
+    - zn_edits
+    - zn_units
+    - zn_audit_generated
+    - zn_tools
+    - zn_apply
+    - zn_runtime
+    - zn_finish
